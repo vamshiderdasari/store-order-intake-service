@@ -119,6 +119,48 @@ public sealed class OrderProcessingServiceTests
     }
 
     [Fact]
+    public async Task BadDateAndQuantitySaveCorrelatableInvalidDecisionAndOutbox()
+    {
+        var database = CreateDatabase();
+        var publisher = new InMemoryEventPublisher();
+        var service = CreateService(database, publisher);
+        var json =
+            """
+            {
+              "messageId": "m-bad",
+              "orderId": "O-bad",
+              "type": "OrderCreated",
+              "version": 1,
+              "sentAt": "2026-11-22T14:00:00Z",
+              "payload": {
+                "storeId": "101",
+                "carrier": "PARCEL",
+                "shipDate": "bad-date",
+                "items": [{ "sku": "SKU-1", "qty": "many" }]
+              }
+            }
+            """;
+
+        var result = await service.ProcessAsync(json);
+
+        var processing = Assert.Single(result);
+        Assert.Equal("rejected", processing.Status);
+        Assert.Equal("OrderRejected", processing.Decision!.EventType);
+        Assert.Contains("INVALID_MESSAGE", processing.Decision.ReasonCodes);
+        Assert.Single(publisher.PublishedEvents);
+
+        using var connection = database.CreateConnection();
+        connection.Open();
+        Assert.Equal(1, Scalar(connection,
+            "SELECT COUNT(*) FROM processed_messages WHERE message_id = 'm-bad';"));
+        Assert.Equal(1, Scalar(connection,
+            "SELECT COUNT(*) FROM decisions WHERE message_id = 'm-bad';"));
+        Assert.Equal(1, Scalar(connection,
+            "SELECT COUNT(*) FROM outbox WHERE event_type = 'OrderRejected';"));
+        Assert.Equal(0, Scalar(connection, "SELECT COUNT(*) FROM committed_load;"));
+    }
+
+    [Fact]
     public async Task DatabaseFailureRollsBackEveryMessageWrite()
     {
         var database = CreateDatabase();

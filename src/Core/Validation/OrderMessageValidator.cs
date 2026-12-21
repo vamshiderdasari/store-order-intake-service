@@ -36,7 +36,11 @@ public sealed class OrderMessageValidator
             details.Add("version: must be positive");
         }
 
-        if (message.SentAt.Offset != TimeSpan.Zero)
+        if (message.SentAt == default)
+        {
+            details.Add("sentAt: required");
+        }
+        else if (message.SentAt.Offset != TimeSpan.Zero)
         {
             details.Add("sentAt: must be a UTC instant");
         }
@@ -64,6 +68,10 @@ public sealed class OrderMessageValidator
         if (message.Payload is null)
         {
             details.Add("payload: required");
+        }
+        else if (message.Payload.ShipDate == default)
+        {
+            details.Add("payload.shipDate: required");
         }
 
         var normalizedItems = new Dictionary<string, int>(StringComparer.Ordinal);

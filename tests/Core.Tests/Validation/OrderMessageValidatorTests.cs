@@ -92,6 +92,25 @@ public sealed class OrderMessageValidatorTests
         Assert.Contains("payload.carrier: unknown configured carrier", result.Details);
     }
 
+    [Fact]
+    public void AggregateValidation_ReportsMissingShipDateAndSentAt()
+    {
+        var message = ValidMessage() with
+        {
+            SentAt = default,
+            Payload = ValidMessage().Payload with
+            {
+                ShipDate = default
+            }
+        };
+
+        var result = new OrderMessageValidator(Configuration).Validate(message);
+
+        Assert.False(result.IsValid);
+        Assert.Contains("payload.shipDate: required", result.Details);
+        Assert.Contains("sentAt: required", result.Details);
+    }
+
     private static OrderMessage ValidMessage()
     {
         return new OrderMessage(

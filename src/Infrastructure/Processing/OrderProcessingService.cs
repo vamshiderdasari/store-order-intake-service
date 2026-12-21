@@ -84,7 +84,7 @@ public sealed class OrderProcessingService
     {
         var raw = JsonSerializer.Serialize(message);
         return ProcessAsync(
-            new ParsedOrderMessage(raw, message),
+            new ParsedOrderMessage(raw, message, Array.Empty<string>()),
             cancellationToken);
     }
 
@@ -113,12 +113,16 @@ public sealed class OrderProcessingService
 
             if (!validation.IsValid)
             {
+                var invalidDetails = validation.Details
+                    .Concat(parsed.ParseDetails)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
                 decisionEvent = DecisionEvent.Rejected(
                     message.MessageId,
                     message.OrderId,
                     message.Version,
                     new[] { OrderDecisionEngine.InvalidMessage },
-                    validation.Details,
+                    invalidDetails,
                     createdAt);
 
                 _logger.Log(

@@ -68,4 +68,34 @@ public sealed class OrderMessageParserTests
         Assert.Empty(result.Messages);
         Assert.Single(result.DeadLetters);
     }
+
+    [Fact]
+    public void ParseBadFieldTypesAsCorrelatableInvalidMessage()
+    {
+        var json =
+            """
+            {
+              "messageId": "m-bad",
+              "orderId": "O-bad",
+              "type": "OrderCreated",
+              "version": 1,
+              "sentAt": "2026-11-22T14:00:00Z",
+              "payload": {
+                "storeId": "101",
+                "carrier": "PARCEL",
+                "shipDate": "bad-date",
+                "items": [{ "sku": "SKU-1", "qty": "many" }]
+              }
+            }
+            """;
+
+        var result = new OrderMessageParser().Parse(json);
+
+        Assert.Empty(result.DeadLetters);
+        var parsed = Assert.Single(result.Messages);
+        Assert.Equal("m-bad", parsed.Message.MessageId);
+        Assert.Equal("O-bad", parsed.Message.OrderId);
+        Assert.Contains(parsed.ParseDetails,
+            detail => detail.Contains("field type or format", StringComparison.OrdinalIgnoreCase));
+    }
 }

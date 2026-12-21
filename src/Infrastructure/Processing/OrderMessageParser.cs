@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Core.Validation;
 
@@ -50,6 +51,7 @@ public sealed class OrderMessageParser
                     continue;
                 }
 
+                var parseDetails = new List<string>();
                 try
                 {
                     var message = JsonSerializer.Deserialize<OrderMessage>(
@@ -57,7 +59,10 @@ public sealed class OrderMessageParser
                         Options);
                     if (message is null)
                     {
-                        deadLetters.Add(new DeadLetterEntry(raw, "message: unreadable JSON"));
+                        parsed.Add(new ParsedOrderMessage(
+                            raw,
+                            CreateFallbackMessage(element),
+                            new[] { "message: could not be parsed" }));
                         continue;
                     }
 
@@ -73,18 +78,25 @@ public sealed class OrderMessageParser
                                     string.Empty,
                                     default,
                                     Array.Empty<OrderItem>())
-                            }));
+                            },
+                            Array.Empty<string>()));
                     }
                     else
                     {
-                        parsed.Add(new ParsedOrderMessage(raw, message));
+                        parsed.Add(new ParsedOrderMessage(
+                            raw,
+                            message,
+                            Array.Empty<string>()));
                     }
                 }
                 catch (JsonException exception)
                 {
-                    deadLetters.Add(new DeadLetterEntry(
+                    parseDetails.Add(
+                        $"message: field type or format could not be parsed ({exception.Message})");
+                    parsed.Add(new ParsedOrderMessage(
                         raw,
-                        $"message: unreadable JSON ({exception.Message})"));
+                        CreateFallbackMessage(element),
+                        parseDetails));
                 }
             }
 
@@ -108,5 +120,85 @@ public sealed class OrderMessageParser
         return value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+    }
+
+    private static OrderMessage CreateFallbackMessage(JsonElement element)
+    {
+        var messageId = ReadString(element, "messageId");
+        var orderId = ReadString(element, "orderId");
+        var type = ReadString(element, "type");
+
+        var version = 0;
+        if (element.TryGetProperty("version", out var versionElement) &&
+            versionElement.ValueKind == JsonValueKind.Number)
+        {
+            versionElement.TryGetInt32(out version);
+        }
+
+        var sentAt = default(DateTimeOffset);
+        if (element.TryGetProperty("sentAt", out var sentAtElement) &&
+            sentAtElement.ValueKind == JsonValueKind.String &&
+            DateTimeOffset.TryParse(
+                sentAtElement.GetString(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
+                out var parsedSentAt))
+        {
+            sentAt = parsedSentAt.ToUniversalTime();
+        }
+
+        var storeId = string.Empty;
+        var carrier = string.Empty;
+        var shipDate = default(DateOnly);
+        var items = new List<OrderItem>();
+
+        if (element.TryGetProperty("payload", out var payloadElement) &&
+            payloadElement.ValueKind == JsonValueKind.Object)
+        {
+            storeId = ReadString(payloadElement, "storeId");
+            carrier = ReadString(payloadElement, "carrier");
+
+            if (payloadElement.TryGetProperty("shipDate", out var shipDateElement) &&
+                shipDateElement.ValueKind == JsonValueKind.String &&
+                DateOnly.TryParseExact(
+                    shipDateElement.GetString(),
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var parsedShipDate))
+            {
+                shipDate = parsedShipDate;
+            }
+
+            if (payloadElement.TryGetProperty("items", out var itemsElement) &&
+                itemsElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var itemElement in itemsElement.EnumerateArray())
+                {
+                    if (itemElement.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var sku = ReadString(itemElement, "sku");
+                    var qty = 0;
+                    if (itemElement.TryGetProperty("qty", out var qtyElement) &&
+                        qtyElement.ValueKind == JsonValueKind.Number)
+                    {
+                        qtyElement.TryGetInt32(out qty);
+                    }
+
+                    items.Add(new OrderItem(sku, qty));
+                }
+            }
+        }
+
+        return new OrderMessage(
+            messageId,
+            type,
+            orderId,
+            version,
+            sentAt,
+            new OrderPayload(storeId, carrier, shipDate, items));
     }
 }

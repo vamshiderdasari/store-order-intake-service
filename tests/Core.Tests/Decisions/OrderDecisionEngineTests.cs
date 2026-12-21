@@ -29,27 +29,42 @@ public sealed class OrderDecisionEngineTests
     }
 
     [Fact]
-    public void ShutOffSuppressesCapacityButKeepsCarrierAndCutoffFailures()
+    public void ShutOffReturnsOnlyShutOffWhenPastCutoffAndCarrierIsBlackedOut()
     {
+        var store101 = _configuration.Stores
+            .Single(candidate => candidate.StoreId == "101");
+        var configuration = _configuration with
+        {
+            Stores = _configuration.Stores
+                .Select(store => store.StoreId == "101"
+                    ? store with
+                    {
+                        ShutOffs = store.ShutOffs
+                            .Append(new StoreShutOff(
+                                new DateOnly(2026, 11, 26),
+                                "Test shut-off"))
+                            .ToArray()
+                    }
+                    : store)
+                .ToArray()
+        };
+
         var message = ValidMessage() with
         {
             Payload = ValidMessage().Payload with
             {
-                StoreId = "245",
-                ShipDate = new DateOnly(2026, 11, 24),
-                Carrier = "PARCEL"
+                ShipDate = new DateOnly(2026, 11, 26)
             },
-            SentAt = new DateTimeOffset(2026, 11, 24, 17, 0, 1, TimeSpan.Zero)
+            SentAt = new DateTimeOffset(2026, 11, 26, 17, 0, 1, TimeSpan.Zero)
         };
 
-        var decision = new OrderDecisionEngine(_configuration)
+        var decision = new OrderDecisionEngine(configuration)
             .Evaluate(message, 100, 100);
 
         Assert.False(decision.Accepted);
-        Assert.Contains(OrderDecisionEngine.StoreShutOff, decision.ReasonCodes);
-        Assert.DoesNotContain(OrderDecisionEngine.NoOrderCapacity, decision.ReasonCodes);
-        Assert.DoesNotContain(OrderDecisionEngine.NoItemCapacity, decision.ReasonCodes);
-        Assert.Contains(OrderDecisionEngine.PastCutoff, decision.ReasonCodes);
+        Assert.Equal(
+            new[] { OrderDecisionEngine.StoreShutOff },
+            decision.ReasonCodes);
     }
 
     [Fact]

@@ -50,7 +50,8 @@ public sealed class OrderDecisionEngine
 
         if (resolution is not null && resolution.Source == "shut-off")
         {
-            reasons.Add(StoreShutOff);
+            // Capacity is zero and explicit shut-off reason supersedes carrier/cutoff checks.
+            return new OrderDecision(false, new[] { StoreShutOff }, Array.Empty<string>());
         }
         else if (resolution is not null)
         {

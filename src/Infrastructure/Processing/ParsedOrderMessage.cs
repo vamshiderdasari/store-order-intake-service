@@ -4,4 +4,5 @@ namespace Infrastructure.Processing;
 
 public sealed record ParsedOrderMessage(
     string RawJson,
-    OrderMessage Message);
+    OrderMessage Message,
+    IReadOnlyList<string> ParseDetails);
