@@ -40,11 +40,27 @@ public sealed class OrderProcessingService
         _outboxRepository = outboxRepository ?? new OutboxRepository();
     }
 
-    public async Task<IReadOnlyList<ProcessingResult>> ProcessAsync(
+    public Task<IReadOnlyList<ProcessingResult>> ProcessAsync(
         string input,
         CancellationToken cancellationToken = default)
     {
-        var parseResult = _parser.Parse(input);
+        return ProcessAsync(_parser.Parse(input), cancellationToken);
+    }
+
+    public async Task<ProcessingResult> ProcessSingleAsync(
+        string input,
+        CancellationToken cancellationToken = default)
+    {
+        var results = await ProcessAsync(
+            _parser.Parse(input, allowBatch: false),
+            cancellationToken);
+        return results.Single();
+    }
+
+    private async Task<IReadOnlyList<ProcessingResult>> ProcessAsync(
+        OrderMessageParseResult parseResult,
+        CancellationToken cancellationToken)
+    {
         var results = new List<ProcessingResult>();
 
         foreach (var deadLetter in parseResult.DeadLetters)
@@ -144,7 +160,13 @@ public sealed class OrderProcessingService
                     normalized.Version <= latestProcessedVersion.Value)
                 {
                     await ExecuteAsync(connection, "COMMIT;", cancellationToken);
-                    return new ProcessingResult("stale", null, null);
+                    return new ProcessingResult(
+                        "stale",
+                        null,
+                        null,
+                        normalized.MessageId,
+                        normalized.OrderId,
+                        normalized.Version);
                 }
 
                 var payload = normalized.Payload;

@@ -11,7 +11,7 @@ public sealed class OrderMessageParser
         PropertyNameCaseInsensitive = true
     };
 
-    public OrderMessageParseResult Parse(string input)
+    public OrderMessageParseResult Parse(string input, bool allowBatch = true)
     {
         if (string.IsNullOrWhiteSpace(input))
         {
@@ -24,6 +24,13 @@ public sealed class OrderMessageParser
         {
             using var document = JsonDocument.Parse(input);
             var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Array && !allowBatch)
+            {
+                return new OrderMessageParseResult(
+                    Array.Empty<ParsedOrderMessage>(),
+                    new[] { new DeadLetterEntry(input, "message: expected a single JSON object") });
+            }
+
             var elements = root.ValueKind == JsonValueKind.Array
                 ? root.EnumerateArray().ToArray()
                 : new[] { root };

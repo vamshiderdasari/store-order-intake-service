@@ -56,6 +56,13 @@ public sealed class StoreTimeZone
 
     public DateTimeOffset ConvertUtcToLocal(DateTimeOffset utc)
     {
-        return TimeZoneInfo.ConvertTime(utc, _timeZone);
+        var utcDateTime = utc.UtcDateTime;
+        var localDateTime = TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, _timeZone);
+        var offset = _timeZone.GetUtcOffset(utcDateTime);
+
+        // Use the configured zone's offset explicitly; never infer it from the host zone.
+        return new DateTimeOffset(
+            DateTime.SpecifyKind(localDateTime, DateTimeKind.Unspecified),
+            offset);
     }
 }
