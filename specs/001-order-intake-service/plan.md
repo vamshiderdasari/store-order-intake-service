@@ -84,9 +84,8 @@ data/
 
 ### Functions and event boundaries
 
-- `POST /api/messages` accepts one JSON OMS message and delegates to the processing service; it contains no business logic.
-- `POST /api/replay` reads `data/order-messages.json` in file order and returns every resulting outcome, including duplicate and stale outcomes.
-- `GET /api/stores/{storeId}/capacity/{date}` resolves the requested date and returns limits/source, committed and remaining load, plus each assigned carrier's local/UTC cutoff and staging deadline and blackout status.
+- Configure `src/Functions/host.json` with an empty HTTP `routePrefix`; expose `POST /messages` for one JSON OMS message and `GET /stores/{storeId}/capacity/{date}` for capacity details. Both routes delegate to services and contain no business logic.
+- The shared Infrastructure parser supports single-message HTTP input and ordered fixture batches; the acceptance test reads `data/order-messages.json` through that parser. There is no batch HTTP endpoint.
 - Log and dead-letter unreadable JSON or messages lacking `messageId` or `orderId`, with no decision event. Commit `local.settings.sample.json`; ignore the developer's `local.settings.json`.
 - Publish `OrderAccepted` and `OrderRejected` through `IEventPublisher`, with reason codes and invalid-message details. Implement in-memory and idempotent JSON-lines (`decisions.jsonl`) adapters. Document, but do not build, a production Service Bus publisher.
 
@@ -94,10 +93,10 @@ data/
 
 - Core unit tests: effective schedule/override/shut-off precedence (including a zero-capacity base day), all validation findings and repeated SKUs, carrier blackout and independent decision failures, cutoff whole-second boundary, IANA-zone DST examples for Oct 30 EDT and Nov 2 EST.
 - Infrastructure tests: schema/startup, duplicate/stale semantics (including duplicates of invalid/rejected messages and invalid messages not advancing the version watermark), accepted and rejected updates (including moving store/date), transactional rollback, outbox restart/retry/idempotency.
-- Acceptance test: process all 16 entries of `data/order-messages.json` in file order and assert the spec table outcomes.
+- Acceptance test: process all 16 entries of `data/order-messages.json` in file order through the shared Infrastructure parser and assert the spec table outcomes; print the complete Markdown outcome table to test output and write it to `tests/Infrastructure.Tests/TestResults/order-message-outcomes.md`.
 - Concurrency test: call the processing service directly with 30–40 concurrent messages for one store/date; assert resolved limits, committed-load reconciliation, one decision/event per new correlatable non-stale message, and no duplicate count.
-- Functions tests: capacity route 200, unknown store 404, malformed date 400, and blackout flag; exercise process/replay adapters without embedding domain rules in triggers.
-- Final validation: run all tests; use ReplayMessages output to compare every fixture outcome with the spec and populate the README's outcome table. Complete the README with run/test instructions, every fixture outcome, assumptions and open product questions from the spec, key design decisions/trade-offs, and the Azure architecture note with rejected alternatives.
+- Functions tests: message route 200/400 behavior and capacity route 200, unknown store 404, malformed date 400, and blackout flag; exercise adapters without embedding domain rules in triggers.
+- Final validation: run all tests; compare the acceptance-test outcome table with the spec and use it to populate the README. Complete the README with run/test instructions, every fixture outcome, assumptions and open product questions from the spec, key design decisions/trade-offs, and the Azure architecture note with rejected alternatives.
 
 ### Azure target architecture note for README
 
