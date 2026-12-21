@@ -1,8 +1,8 @@
 # HTTP Interface Contract
 
-The local Functions host uses the default `/api` route prefix. HTTP triggers are transport adapters only; parsing, validation, capacity decisions, transaction boundaries, and event creation belong to Core/Infrastructure. JSON uses camel-case field names. Times returned in UTC are ISO-8601 instants ending in `Z`; local schedule values include the configured IANA zone identifier and offset.
+The local Functions host configures an empty HTTP route prefix in `src/Functions/host.json`. Its exposed routes are `POST /messages` and `GET /stores/{storeId}/capacity/{date}`. HTTP triggers are transport adapters only; parsing, validation, capacity decisions, transaction boundaries, and event creation belong to Core/Infrastructure. JSON uses camel-case field names. Times returned in UTC are ISO-8601 instants ending in `Z`; local schedule values include the configured IANA zone identifier and offset.
 
-## `POST /api/messages`
+## `POST /messages`
 
 Accepts one OMS message as a JSON object following the [OMS message model](../data-model.md#oms-message). The route synchronously invokes the processing service and returns the resulting decision.
 
@@ -16,11 +16,7 @@ Accepts one OMS message as a JSON object following the [OMS message model](../da
 - Unreadable JSON or absent `messageId`/`orderId`: `400 Bad Request`; log and write the raw input to the dead-letter file, with no decision event.
 - A correlatable invalid message is not an HTTP parsing error: return `200 OK` with rejected decision, `INVALID_MESSAGE`, and all validation details.
 
-## `POST /api/replay`
-
-No request body is required. Reads `data/order-messages.json` in file order, submits every entry through the same processing service, and returns `200 OK` with an ordered JSON array of each outcome. The response preserves duplicates and stale outcomes so the 16-entry acceptance results can be compared directly to the specification. File read/parse failures return `500 Internal Server Error`; they do not fabricate decisions.
-
-## `GET /api/stores/{storeId}/capacity/{date}`
+## `GET /stores/{storeId}/capacity/{date}`
 
 `date` is an ISO calendar date `yyyy-MM-dd`.
 
