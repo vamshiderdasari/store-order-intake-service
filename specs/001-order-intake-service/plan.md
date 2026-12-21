@@ -16,7 +16,7 @@ Build a small .NET 10 order-intake service that validates and evaluates whole OM
 
 **Testing**: xUnit; Core unit tests, Infrastructure persistence/outbox tests, Functions HTTP tests, sample-sequence acceptance test, and direct service concurrency burst test.
 
-**Target Platform**: Local .NET 10 / Azure Functions Core Tools for the assessment; Azure Functions isolated worker or Container Apps as documented production compute options. No real Azure resources are provisioned.
+**Target Platform**: Local .NET 10 / Azure Functions Core Tools for the assessment; Azure Functions isolated worker as the documented production compute option. No real Azure resources are provisioned.
 
 **Project Type**: Small .NET service split into `Core`, `Infrastructure`, and isolated-worker `Functions`, with matching test projects.
 
