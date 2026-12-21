@@ -41,6 +41,7 @@ The test suite must include Core rule tests, SQLite/outbox tests, function HTTP 
 2. Compare each ordered result with the sample outcomes table in [spec.md](./spec.md): accepted/rejected reason codes, duplicate m-001 returning the original decision, stale m-004 ignored, EDT/EST cutoff examples, and invalid m-015 details.
 3. Send the same correlatable message twice to `POST /messages`: the duplicate must return its original saved decision without changing committed load or republishing an event.
 4. Query `GET /stores/101/capacity/2026-11-23`; verify resolved limits, source, committed/remaining counts, and each carrier's local/UTC timing. Also verify a configured blackout date, an unknown store (`404`), and malformed date (`400`).
+   To inspect exact ISO strings in PowerShell, use `curl.exe --silent --show-error http://localhost:7071/stores/101/capacity/2026-11-23`. `Invoke-RestMethod | ConvertTo-Json` parses ISO timestamp strings as `DateTime` values and can re-serialize them using the host's local time zone.
 5. Run the concurrency burst and assert accepted totals remain within capacity and equal the accepted order-state aggregate.
 
 See the [data model](./data-model.md) for state and invariant details and the [HTTP contract](./contracts/http-api.md) for response shapes.
