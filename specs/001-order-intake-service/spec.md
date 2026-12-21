@@ -8,6 +8,13 @@
 
 **Input**: User description: Build a Store Order Intake Service that makes authoritative, capacity-aware accept or reject decisions for OMS orders, safely handles retries, updates, invalid messages and concurrency, publishes decisions, and exposes committed store/date capacity.
 
+## Clarifications
+
+### Session 2026-12-21
+
+- Q: How should an order containing the same SKU more than once be treated for item capacity? → A: Sum quantities across repeated SKU lines and store one combined SKU quantity.
+- Q: If a message has a valid `messageId`, `orderId`, and positive version but fails another validation, should it advance the order’s latest processed version? → A: No; invalid messages do not advance the version watermark, while otherwise-valid messages rejected for business reasons do.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Decide and reserve an order (Priority: P1)
@@ -104,7 +111,7 @@ Process `data/order-messages.json` in file order. These outcomes are acceptance 
 ### Functional Requirements
 
 - **FR-001**: The service MUST evaluate OMS `OrderCreated` and `OrderUpdated` messages containing `messageId`, `type`, `orderId`, `version`, UTC `sentAt`, and a payload with `storeId`, carrier, ship date, and SKU/quantity items.
-- **FR-002**: The service MUST validate every message for the specified required identifiers, supported type, positive whole-number version, valid `sentAt` and ship date, configured store, known carrier, nonempty item list, present SKU, and positive whole-number item quantities. It MUST report every validation problem found.
+- **FR-002**: The service MUST validate every message for the specified required identifiers, supported type, positive whole-number version, valid `sentAt` and ship date, configured store, known carrier, nonempty item list, present SKU, and positive whole-number item quantities. It MUST report every validation problem found. Repeated SKU entries MUST be summed into one SKU quantity for capacity evaluation and stored order state.
 - **FR-003**: A message with a configured carrier that is not assigned to its store MUST be treated as a valid message that fails carrier availability, not as malformed input.
 - **FR-004**: A correlatable invalid message MUST be logged and reported through an `OrderRejected` decision with `INVALID_MESSAGE` and validation details, and MUST NOT alter accepted orders or committed load.
 - **FR-005**: Unreadable JSON or a message missing `messageId` or `orderId` MUST be logged and dead-lettered without publishing a decision event.
@@ -151,7 +158,7 @@ Process `data/order-messages.json` in file order. These outcomes are acceptance 
 - The provided message and capacity configuration files define the acceptance examples and configured stores, carriers, time zones, schedules, overrides, and shut-offs for this feature.
 - `shipDate` represents a calendar date, while `sentAt` is an absolute UTC instant. A version is a positive whole number.
 - A message is on time when `sentAt` is at or before the cutoff instant with fractional seconds ignored; it is late only when `sentAt` is after the cutoff instant at whole-second precision.
-- A higher, well-formed order version becomes the latest processed version even when its business decision is rejection; rejecting an update does not replace a prior accepted state or its load. Lower/equal versions are subsequently stale.
+- A higher, otherwise-valid order version becomes the latest processed version even when its business decision is rejection; a message that fails validation does not advance the version watermark. Rejecting an update does not replace a prior accepted state or its load. Lower/equal versions are subsequently stale.
 - Stale messages are ignored without a new decision event; their caller may distinguish this from a new decision using the message/order version context.
 - The required read resource is a service-facing capacity lookup; authentication, UI, cancellation, and additional APIs are outside this feature.
 - Implementation and delivery remain subject to the existing project constitution and assessment instructions; this specification does not amend them.
