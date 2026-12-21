@@ -137,9 +137,38 @@ public sealed class OrderProcessingService
             else
             {
                 var normalized = validation.NormalizedMessage!;
+                var latestProcessedVersion = GetLatestProcessedVersion(
+                    connection,
+                    normalized.OrderId);
+                if (latestProcessedVersion is not null &&
+                    normalized.Version <= latestProcessedVersion.Value)
+                {
+                    await ExecuteAsync(connection, "COMMIT;", cancellationToken);
+                    return new ProcessingResult("stale", null, null);
+                }
+
                 var payload = normalized.Payload;
+                var acceptedPayload = GetAcceptedPayload(
+                    connection,
+                    normalized.OrderId);
                 var (committedOrders, committedItems) =
                     GetCommittedLoad(connection, payload.StoreId, payload.ShipDate);
+                if (acceptedPayload is not null &&
+                    acceptedPayload.StoreId == payload.StoreId &&
+                    acceptedPayload.ShipDate == payload.ShipDate)
+                {
+                    var previousItemCount = acceptedPayload.Items.Sum(item => item.Qty);
+                    if (committedOrders < 1 || committedItems < previousItemCount)
+                    {
+                        throw new InvalidOperationException(
+                            "Committed load does not contain the accepted order reservation.");
+                    }
+
+                    // Evaluate a replacement against the bucket after removing its old reservation.
+                    committedOrders--;
+                    committedItems -= previousItemCount;
+                }
+
                 var decision = _decisionEngine.Evaluate(
                     normalized,
                     committedOrders,
@@ -152,6 +181,13 @@ public sealed class OrderProcessingService
                         normalized.OrderId,
                         normalized.Version,
                         createdAt);
+
+                    if (acceptedPayload is not null &&
+                        (acceptedPayload.StoreId != payload.StoreId ||
+                         acceptedPayload.ShipDate != payload.ShipDate))
+                    {
+                        ReleaseCommittedLoad(connection, acceptedPayload);
+                    }
 
                     UpsertAcceptedOrder(
                         connection,
@@ -323,6 +359,44 @@ public sealed class OrderProcessingService
             : (0, 0);
     }
 
+    private static int? GetLatestProcessedVersion(
+        SqliteConnection connection,
+        string orderId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT latest_processed_version FROM orders WHERE order_id = $orderId;";
+        command.Parameters.AddWithValue("$orderId", orderId);
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? null : Convert.ToInt32(value);
+    }
+
+    private static OrderPayload? GetAcceptedPayload(
+        SqliteConnection connection,
+        string orderId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT accepted_payload FROM orders WHERE order_id = $orderId;";
+        command.Parameters.AddWithValue("$orderId", orderId);
+        var serialized = command.ExecuteScalar();
+        if (serialized is null or DBNull)
+        {
+            return null;
+        }
+
+        var json = Convert.ToString(serialized);
+        if (json is null)
+        {
+            throw new InvalidOperationException(
+                "Accepted order payload could not be read from the database.");
+        }
+
+        return JsonSerializer.Deserialize<OrderPayload>(json)
+            ?? throw new InvalidOperationException(
+                "Accepted order payload could not be deserialized.");
+    }
+
     private static void SetCommittedLoad(
         SqliteConnection connection,
         string storeId,
@@ -343,6 +417,29 @@ public sealed class OrderProcessingService
         command.Parameters.AddWithValue("$orders", orders);
         command.Parameters.AddWithValue("$items", items);
         command.ExecuteNonQuery();
+    }
+
+    private static void ReleaseCommittedLoad(
+        SqliteConnection connection,
+        OrderPayload acceptedPayload)
+    {
+        var (orders, items) = GetCommittedLoad(
+            connection,
+            acceptedPayload.StoreId,
+            acceptedPayload.ShipDate);
+        var acceptedItems = acceptedPayload.Items.Sum(item => item.Qty);
+        if (orders < 1 || items < acceptedItems)
+        {
+            throw new InvalidOperationException(
+                "Committed load does not contain the accepted order reservation.");
+        }
+
+        SetCommittedLoad(
+            connection,
+            acceptedPayload.StoreId,
+            acceptedPayload.ShipDate,
+            orders - 1,
+            items - acceptedItems);
     }
 
     private static void UpsertAcceptedOrder(
