@@ -400,6 +400,12 @@ MigrationBackup/
 # Local Azure Functions settings
 src/Functions/local.settings.json
 
+# Local SQLite database
+.local/
+*.db
+*.db-shm
+*.db-wal
+
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
