@@ -409,13 +409,8 @@ src/Functions/local.settings.json
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# VS Code files for those working on multiple tools
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/*.code-snippets
+# VS Code workspace files
+.vscode/
 
 # Local History for Visual Studio Code
 .history/
