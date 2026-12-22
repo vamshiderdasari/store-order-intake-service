@@ -1,0 +1,110 @@
+# Requests for the VS Code REST Client extension (humao.rest-client).
+# Start the host first: cd src/Functions, then func start.
+# Click "Send Request" above any request. Delete the .local folder to reset data.
+
+@baseUrl = http://localhost:7071
+
+### 1 Capacity - store 101 on 2026-11-23
+GET {{baseUrl}}/stores/101/capacity/2026-11-23
+
+### 2 POST accepted order
+POST {{baseUrl}}/messages
+Content-Type: application/json
+
+{
+  "messageId": "demo-1",
+  "type": "OrderCreated",
+  "orderId": "O-demo",
+  "version": 1,
+  "sentAt": "2026-11-22T14:00:00Z",
+  "payload": {
+    "storeId": "101",
+    "carrier": "PARCEL",
+    "shipDate": "2026-11-23",
+    "items": [
+      {
+        "sku": "A",
+        "qty": 1
+      }
+    ]
+  }
+}
+
+### 3 POST same message again (duplicate)
+POST {{baseUrl}}/messages
+Content-Type: application/json
+
+{
+  "messageId": "demo-1",
+  "type": "OrderCreated",
+  "orderId": "O-demo",
+  "version": 1,
+  "sentAt": "2026-11-22T14:00:00Z",
+  "payload": {
+    "storeId": "101",
+    "carrier": "PARCEL",
+    "shipDate": "2026-11-23",
+    "items": [
+      {
+        "sku": "A",
+        "qty": 1
+      }
+    ]
+  }
+}
+
+### 4 POST rejected - past cutoff
+POST {{baseUrl}}/messages
+Content-Type: application/json
+
+{
+  "messageId": "demo-2",
+  "type": "OrderCreated",
+  "orderId": "O-demo-2",
+  "version": 1,
+  "sentAt": "2026-11-23T16:30:00Z",
+  "payload": {
+    "storeId": "101",
+    "carrier": "PARCEL",
+    "shipDate": "2026-11-23",
+    "items": [
+      {
+        "sku": "A",
+        "qty": 1
+      }
+    ]
+  }
+}
+
+### 5 POST invalid - unknown store and zero quantity
+POST {{baseUrl}}/messages
+Content-Type: application/json
+
+{
+  "messageId": "demo-3",
+  "type": "OrderCreated",
+  "orderId": "O-demo-3",
+  "version": 1,
+  "sentAt": "2026-11-22T14:00:00Z",
+  "payload": {
+    "storeId": "999",
+    "carrier": "PARCEL",
+    "shipDate": "2026-11-23",
+    "items": [
+      {
+        "sku": "A",
+        "qty": 0
+      }
+    ]
+  }
+}
+
+### 6 Capacity - malformed date
+GET {{baseUrl}}/stores/101/capacity/banana
+
+### 7 Capacity - unknown store
+GET {{baseUrl}}/stores/999/capacity/2026-11-23
+
+### 8 Capacity - shut-off day (store 245, 2026-11-24)
+GET {{baseUrl}}/stores/245/capacity/2026-11-24
+

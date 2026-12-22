@@ -397,16 +397,20 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 **/.ionide/
 
+# Local Azure Functions settings
+src/Functions/local.settings.json
+
+# Local SQLite database
+.local/
+*.db
+*.db-shm
+*.db-wal
+
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# VS Code files for those working on multiple tools
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/*.code-snippets
+# VS Code workspace files
+.vscode/
 
 # Local History for Visual Studio Code
 .history/

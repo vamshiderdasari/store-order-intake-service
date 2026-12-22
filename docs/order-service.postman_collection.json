@@ -1,0 +1,199 @@
+{
+  "info": {
+    "name": "Store Order Intake Service",
+    "description": "Start the host first (cd src/Functions; func start). Reset local data by deleting the .local folder at the repo root.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 Capacity - store 101 on 2026-11-23",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/stores/101/capacity/2026-11-23",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "stores",
+            "101",
+            "capacity",
+            "2026-11-23"
+          ]
+        },
+        "description": "200. Resolved capacity and source, committed, remaining, and each carrier's cutoff and staging deadline in local time and UTC."
+      }
+    },
+    {
+      "name": "2 POST accepted order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageId\": \"demo-1\",\n  \"type\": \"OrderCreated\",\n  \"orderId\": \"O-demo\",\n  \"version\": 1,\n  \"sentAt\": \"2026-11-22T14:00:00Z\",\n  \"payload\": {\n    \"storeId\": \"101\",\n    \"carrier\": \"PARCEL\",\n    \"shipDate\": \"2026-11-23\",\n    \"items\": [\n      {\n        \"sku\": \"A\",\n        \"qty\": 1\n      }\n    ]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "200 with an OrderAccepted decision. Run request 1 again: committed is now 1 order, 1 item."
+      }
+    },
+    {
+      "name": "3 POST same message again (duplicate)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageId\": \"demo-1\",\n  \"type\": \"OrderCreated\",\n  \"orderId\": \"O-demo\",\n  \"version\": 1,\n  \"sentAt\": \"2026-11-22T14:00:00Z\",\n  \"payload\": {\n    \"storeId\": \"101\",\n    \"carrier\": \"PARCEL\",\n    \"shipDate\": \"2026-11-23\",\n    \"items\": [\n      {\n        \"sku\": \"A\",\n        \"qty\": 1\n      }\n    ]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "200 with the ORIGINAL decision (same decisionId and createdAt). Committed load does not change and no second event is published."
+      }
+    },
+    {
+      "name": "4 POST rejected - past cutoff",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageId\": \"demo-2\",\n  \"type\": \"OrderCreated\",\n  \"orderId\": \"O-demo-2\",\n  \"version\": 1,\n  \"sentAt\": \"2026-11-23T16:30:00Z\",\n  \"payload\": {\n    \"storeId\": \"101\",\n    \"carrier\": \"PARCEL\",\n    \"shipDate\": \"2026-11-23\",\n    \"items\": [\n      {\n        \"sku\": \"A\",\n        \"qty\": 1\n      }\n    ]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "200 with OrderRejected and PAST_CUTOFF (cutoff is 11:00 EST = 16:00Z)."
+      }
+    },
+    {
+      "name": "5 POST invalid - unknown store and zero quantity",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"messageId\": \"demo-3\",\n  \"type\": \"OrderCreated\",\n  \"orderId\": \"O-demo-3\",\n  \"version\": 1,\n  \"sentAt\": \"2026-11-22T14:00:00Z\",\n  \"payload\": {\n    \"storeId\": \"999\",\n    \"carrier\": \"PARCEL\",\n    \"shipDate\": \"2026-11-23\",\n    \"items\": [\n      {\n        \"sku\": \"A\",\n        \"qty\": 0\n      }\n    ]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/messages",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "200 with OrderRejected, INVALID_MESSAGE and the validation details. No capacity is touched."
+      }
+    },
+    {
+      "name": "6 Capacity - malformed date",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/stores/101/capacity/banana",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "stores",
+            "101",
+            "capacity",
+            "banana"
+          ]
+        },
+        "description": "400 Bad Request."
+      }
+    },
+    {
+      "name": "7 Capacity - unknown store",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/stores/999/capacity/2026-11-23",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "stores",
+            "999",
+            "capacity",
+            "2026-11-23"
+          ]
+        },
+        "description": "404 Not Found."
+      }
+    },
+    {
+      "name": "8 Capacity - shut-off day (store 245, 2026-11-24)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/stores/245/capacity/2026-11-24",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "stores",
+            "245",
+            "capacity",
+            "2026-11-24"
+          ]
+        },
+        "description": "200 with source shut-off and limits 0 and 0 (the ice-storm shut-off beats the override)."
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:7071"
+    }
+  ]
+}
