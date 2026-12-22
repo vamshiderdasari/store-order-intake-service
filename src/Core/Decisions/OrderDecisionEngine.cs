@@ -5,6 +5,10 @@ using Core.Validation;
 
 namespace Core.Decisions;
 
+/// <summary>
+/// Evaluates capacity, carrier availability, and cutoff rules for an order.
+/// A shut-off suppresses capacity reasons only; independent carrier and cutoff reasons remain.
+/// </summary>
 public sealed class OrderDecisionEngine
 {
     public const string NoOrderCapacity = "NO_ORDER_CAPACITY";
@@ -17,6 +21,9 @@ public sealed class OrderDecisionEngine
     private readonly CapacityConfiguration _configuration;
     private readonly CutoffCalculator _cutoffCalculator;
 
+    /// <summary>
+    /// Creates an evaluator with configuration and an optional cutoff calculator.
+    /// </summary>
     public OrderDecisionEngine(
         CapacityConfiguration configuration,
         CutoffCalculator? cutoffCalculator = null)
@@ -25,6 +32,10 @@ public sealed class OrderDecisionEngine
         _cutoffCalculator = cutoffCalculator ?? new CutoffCalculator();
     }
 
+    /// <summary>
+    /// Evaluates a validated message against committed load and returns all applicable reasons.
+    /// Shut-offs exclude capacity codes without bypassing carrier or cutoff evaluation.
+    /// </summary>
     public OrderDecision Evaluate(
         OrderMessage message,
         int committedOrders,
@@ -50,8 +61,8 @@ public sealed class OrderDecisionEngine
 
         if (resolution is not null && resolution.Source == "shut-off")
         {
-            // Capacity is zero and explicit shut-off reason supersedes carrier/cutoff checks.
-            return new OrderDecision(false, new[] { StoreShutOff }, Array.Empty<string>());
+            // A shut-off replaces both capacity reasons but leaves independent checks active.
+            reasons.Add(StoreShutOff);
         }
         else if (resolution is not null)
         {
@@ -71,6 +82,7 @@ public sealed class OrderDecisionEngine
             reasons.Add(InvalidMessage);
         }
 
+        // Carrier availability and cutoff are independent, including when a carrier is blacked out.
         if (carrier is not null)
         {
             var assigned = store.Carriers.Any(code =>
@@ -81,16 +93,14 @@ public sealed class OrderDecisionEngine
             {
                 reasons.Add(CarrierUnavailable);
             }
-            else
+
+            var cutoff = _cutoffCalculator.CalculateCutoff(
+                store,
+                carrier,
+                payload.ShipDate);
+            if (_cutoffCalculator.IsPastCutoff(message.SentAt, cutoff))
             {
-                var cutoff = _cutoffCalculator.CalculateCutoff(
-                    store,
-                    carrier,
-                    payload.ShipDate);
-                if (_cutoffCalculator.IsPastCutoff(message.SentAt, cutoff))
-                {
-                    reasons.Add(PastCutoff);
-                }
+                reasons.Add(PastCutoff);
             }
         }
         else
