@@ -6,8 +6,12 @@ using Microsoft.AspNetCore.Http;
 
 namespace Functions;
 
+/// <summary>
+/// Adapts HTTP requests to Infrastructure; the empty host route prefix keeps routes unprefixed.
+/// </summary>
 public sealed class ProcessMessageFunction(OrderProcessingService processingService)
 {
+    /// <summary>Processes one message and maps its shared processing result to HTTP.</summary>
     [Function("ProcessMessage")]
     public async Task<IActionResult> Run(
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "messages")]

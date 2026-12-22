@@ -29,42 +29,64 @@ public sealed class OrderDecisionEngineTests
     }
 
     [Fact]
-    public void ShutOffReturnsOnlyShutOffWhenPastCutoffAndCarrierIsBlackedOut()
+    public void ShutOffAndPastCutoffAndBlackoutReportAllThreeReasonsWithoutCapacityReasons()
     {
-        var store101 = _configuration.Stores
-            .Single(candidate => candidate.StoreId == "101");
-        var configuration = _configuration with
-        {
-            Stores = _configuration.Stores
-                .Select(store => store.StoreId == "101"
-                    ? store with
-                    {
-                        ShutOffs = store.ShutOffs
-                            .Append(new StoreShutOff(
-                                new DateOnly(2026, 11, 26),
-                                "Test shut-off"))
-                            .ToArray()
-                    }
-                    : store)
-                .ToArray()
-        };
-
-        var message = ValidMessage() with
-        {
-            Payload = ValidMessage().Payload with
-            {
-                ShipDate = new DateOnly(2026, 11, 26)
-            },
-            SentAt = new DateTimeOffset(2026, 11, 26, 17, 0, 1, TimeSpan.Zero)
-        };
+        var date = new DateOnly(2026, 11, 26);
+        var configuration = WithStore101ShutOff(date);
+        var message = MessageForStore101(date, new DateTimeOffset(2026, 11, 26, 17, 0, 1, TimeSpan.Zero));
 
         var decision = new OrderDecisionEngine(configuration)
             .Evaluate(message, 100, 100);
 
         Assert.False(decision.Accepted);
         Assert.Equal(
-            new[] { OrderDecisionEngine.StoreShutOff },
+            new[]
+            {
+                OrderDecisionEngine.StoreShutOff,
+                OrderDecisionEngine.CarrierUnavailable,
+                OrderDecisionEngine.PastCutoff
+            },
             decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoOrderCapacity, decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoItemCapacity, decision.ReasonCodes);
+    }
+
+    [Fact]
+    public void ShutOffAndPastCutoffReportBothReasonsWithoutCapacityReasons()
+    {
+        var date = new DateOnly(2026, 11, 23);
+        var configuration = WithStore101ShutOff(date);
+        var message = MessageForStore101(
+            date,
+            new DateTimeOffset(2026, 11, 23, 16, 0, 1, TimeSpan.Zero));
+
+        var decision = new OrderDecisionEngine(configuration)
+            .Evaluate(message, 100, 100);
+
+        Assert.Equal(
+            new[] { OrderDecisionEngine.StoreShutOff, OrderDecisionEngine.PastCutoff },
+            decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoOrderCapacity, decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoItemCapacity, decision.ReasonCodes);
+    }
+
+    [Fact]
+    public void ShutOffAndCarrierBlackoutReportBothReasonsWithoutCapacityReasons()
+    {
+        var date = new DateOnly(2026, 11, 26);
+        var configuration = WithStore101ShutOff(date);
+        var message = MessageForStore101(
+            date,
+            new DateTimeOffset(2026, 11, 26, 16, 0, 0, TimeSpan.Zero));
+
+        var decision = new OrderDecisionEngine(configuration)
+            .Evaluate(message, 100, 100);
+
+        Assert.Equal(
+            new[] { OrderDecisionEngine.StoreShutOff, OrderDecisionEngine.CarrierUnavailable },
+            decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoOrderCapacity, decision.ReasonCodes);
+        Assert.DoesNotContain(OrderDecisionEngine.NoItemCapacity, decision.ReasonCodes);
     }
 
     [Fact]
@@ -125,6 +147,33 @@ public sealed class OrderDecisionEngineTests
                 "PARCEL",
                 new DateOnly(2026, 11, 23),
                 new[] { new OrderItem("SKU", 1) }));
+    }
+
+    private CapacityConfiguration WithStore101ShutOff(DateOnly date)
+    {
+        return _configuration with
+        {
+            Stores = _configuration.Stores
+                .Select(store => store.StoreId == "101"
+                    ? store with
+                    {
+                        ShutOffs = store.ShutOffs
+                            .Append(new StoreShutOff(date, "Test shut-off"))
+                            .ToArray()
+                    }
+                    : store)
+                .ToArray()
+        };
+    }
+
+    private static OrderMessage MessageForStore101(DateOnly date, DateTimeOffset sentAt)
+    {
+        var message = ValidMessage();
+        return message with
+        {
+            Payload = message.Payload with { ShipDate = date },
+            SentAt = sentAt
+        };
     }
 
     private static string FindRepositoryFile(params string[] parts)

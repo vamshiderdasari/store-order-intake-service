@@ -2,15 +2,20 @@ using Core.Configuration;
 
 namespace Core.Validation;
 
+/// <summary>Validates OMS messages and normalizes repeated SKU quantities.</summary>
 public sealed class OrderMessageValidator
 {
     private readonly CapacityConfiguration _configuration;
 
+    /// <summary>Creates a validator against the known store and carrier configuration.</summary>
     public OrderMessageValidator(CapacityConfiguration configuration)
     {
         _configuration = configuration;
     }
 
+    /// <summary>
+    /// Collects message validation errors and returns normalized input when valid.
+    /// </summary>
     public ValidationResult Validate(OrderMessage message)
     {
         var details = new List<string>();

@@ -1,9 +1,11 @@
 namespace Core.Time;
 
+/// <summary>Converts schedule times with the store's configured IANA time-zone rules.</summary>
 public sealed class StoreTimeZone
 {
     private readonly TimeZoneInfo _timeZone;
 
+    /// <summary>Resolves an IANA zone so conversions use its real daylight-saving rules.</summary>
     public StoreTimeZone(string timeZoneId)
     {
         if (string.IsNullOrWhiteSpace(timeZoneId))
@@ -31,8 +33,12 @@ public sealed class StoreTimeZone
         TimeZoneId = timeZoneId;
     }
 
+    /// <summary>Gets the configured IANA identifier used for local-time conversions.</summary>
     public string TimeZoneId { get; }
 
+    /// <summary>
+    /// Converts a store-local wall time to UTC using the configured zone's transition rules.
+    /// </summary>
     public DateTimeOffset ConvertWallTimeToUtc(DateOnly date, TimeOnly time)
     {
         var local = new DateTime(
@@ -54,13 +60,14 @@ public sealed class StoreTimeZone
         return new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
     }
 
+    /// <summary>Converts a UTC instant to local time with the configured zone's offset.</summary>
     public DateTimeOffset ConvertUtcToLocal(DateTimeOffset utc)
     {
         var utcDateTime = utc.UtcDateTime;
         var localDateTime = TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, _timeZone);
         var offset = _timeZone.GetUtcOffset(utcDateTime);
 
-        // Use the configured zone's offset explicitly; never infer it from the host zone.
+        // DateTimeOffset would otherwise associate an unspecified local time with the host zone.
         return new DateTimeOffset(
             DateTime.SpecifyKind(localDateTime, DateTimeKind.Unspecified),
             offset);

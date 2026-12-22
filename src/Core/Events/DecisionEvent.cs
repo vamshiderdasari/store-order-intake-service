@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Core.Events;
 
+/// <summary>Represents a serialized acceptance or rejection event with stable identity.</summary>
 public sealed record DecisionEvent
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -43,11 +44,13 @@ public sealed record DecisionEvent
     [JsonPropertyName("createdAt")]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>Serializes the event using the public camel-case event contract.</summary>
     public string Serialize()
     {
         return JsonSerializer.Serialize(this, JsonOptions);
     }
 
+    /// <summary>Creates an accepted event whose identity is stable for the same decision.</summary>
     public static DecisionEvent Accepted(
         string messageId,
         string orderId,
@@ -70,6 +73,7 @@ public sealed record DecisionEvent
         };
     }
 
+    /// <summary>Creates a rejected event with its validation details and reason codes.</summary>
     public static DecisionEvent Rejected(
         string messageId,
         string orderId,
@@ -100,6 +104,7 @@ public sealed record DecisionEvent
         int evaluatedVersion,
         string outcome)
     {
+        // The stable hash lets the outbox and publishers suppress repeat delivery.
         var bytes = SHA256.HashData(
             Encoding.UTF8.GetBytes(
                 $"{messageId}\n{orderId}\n{evaluatedVersion}\n{outcome}"));

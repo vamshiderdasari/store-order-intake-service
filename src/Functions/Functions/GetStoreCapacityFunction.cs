@@ -9,11 +9,15 @@ using Microsoft.Azure.Functions.Worker;
 
 namespace Functions;
 
+/// <summary>
+/// Adapts the capacity lookup to HTTP; the empty host route prefix keeps routes unprefixed.
+/// </summary>
 public sealed class GetStoreCapacityFunction(
     CapacityConfiguration configuration,
     SqliteDatabase database,
     CutoffCalculator cutoffCalculator)
 {
+    /// <summary>Returns resolved capacity, committed load, and configured carrier timing.</summary>
     [Function("GetStoreCapacity")]
     public async Task<IActionResult> Run(
         [HttpTrigger(

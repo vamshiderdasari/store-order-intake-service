@@ -9,6 +9,9 @@ using Microsoft.Data.Sqlite;
 
 namespace Infrastructure.Processing;
 
+/// <summary>
+/// Coordinates message parsing, transactional decisions, load updates, and event delivery.
+/// </summary>
 public sealed class OrderProcessingService
 {
     private readonly SqliteDatabase _database;
@@ -21,6 +24,9 @@ public sealed class OrderProcessingService
     private readonly string? _deadLetterPath;
     private readonly OutboxRepository _outboxRepository;
 
+    /// <summary>
+    /// Creates a processor with persistence, configuration, publication, and logging services.
+    /// </summary>
     public OrderProcessingService(
         SqliteDatabase database,
         CapacityConfiguration configuration,
@@ -40,13 +46,16 @@ public sealed class OrderProcessingService
         _outboxRepository = outboxRepository ?? new OutboxRepository();
     }
 
+    /// <summary>Processes one JSON input, including ordered fixture batches.</summary>
     public Task<IReadOnlyList<ProcessingResult>> ProcessAsync(
         string input,
         CancellationToken cancellationToken = default)
     {
+        // Parse first so uncorrelatable input is dead-lettered before a transaction begins.
         return ProcessAsync(_parser.Parse(input), cancellationToken);
     }
 
+    /// <summary>Processes one JSON object and rejects batch-shaped HTTP input.</summary>
     public async Task<ProcessingResult> ProcessSingleAsync(
         string input,
         CancellationToken cancellationToken = default)
@@ -94,6 +103,7 @@ public sealed class OrderProcessingService
         return results;
     }
 
+    /// <summary>Processes an already-parsed message using the same transactional rules.</summary>
     public Task<ProcessingResult> ProcessAsync(
         OrderMessage message,
         CancellationToken cancellationToken = default)
@@ -112,12 +122,16 @@ public sealed class OrderProcessingService
         using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         using var begin = connection.CreateCommand();
+        // Acquire SQLite's single-writer reservation before reads so concurrent decisions
+        // cannot both evaluate capacity against the same committed totals.
         begin.CommandText = "BEGIN IMMEDIATE;";
         await begin.ExecuteNonQueryAsync(cancellationToken);
         DecisionEvent? decisionEvent = null;
 
         try
         {
+            // Parsed correlation comes first; messageId duplicates return saved results.
+            // Validation rejects malformed input before stale checks and business decisions.
             if (TryGetDuplicate(connection, message.MessageId, out var duplicate))
             {
                 await ExecuteAsync(connection, "COMMIT;", cancellationToken);
@@ -129,6 +143,8 @@ public sealed class OrderProcessingService
 
             if (!validation.IsValid)
             {
+                // Invalid input gets a saved correlated rejection but never advances
+                // latest_processed_version, allowing a corrected version to be retried.
                 var invalidDetails = validation.Details
                     .Concat(parsed.ParseDetails)
                     .Distinct(StringComparer.Ordinal)
@@ -173,12 +189,15 @@ public sealed class OrderProcessingService
                 var acceptedPayload = GetAcceptedPayload(
                     connection,
                     normalized.OrderId);
+                // Read the candidate bucket without releasing a different old bucket;
+                // a moved order keeps its original reservation unless the move is accepted.
                 var (committedOrders, committedItems) =
                     GetCommittedLoad(connection, payload.StoreId, payload.ShipDate);
                 if (acceptedPayload is not null &&
                     acceptedPayload.StoreId == payload.StoreId &&
                     acceptedPayload.ShipDate == payload.ShipDate)
                 {
+                    // Exclude the prior reservation so a replacement is not counted twice.
                     var previousItemCount = acceptedPayload.Items.Sum(item => item.Qty);
                     if (committedOrders < 1 || committedItems < previousItemCount)
                     {
@@ -186,7 +205,6 @@ public sealed class OrderProcessingService
                             "Committed load does not contain the accepted order reservation.");
                     }
 
-                    // Evaluate a replacement against the bucket after removing its old reservation.
                     committedOrders--;
                     committedItems -= previousItemCount;
                 }
@@ -208,6 +226,8 @@ public sealed class OrderProcessingService
                         (acceptedPayload.StoreId != payload.StoreId ||
                          acceptedPayload.ShipDate != payload.ShipDate))
                     {
+                        // A moved order releases its old bucket only after acceptance in
+                        // the destination bucket.
                         ReleaseCommittedLoad(connection, acceptedPayload);
                     }
 
@@ -224,6 +244,8 @@ public sealed class OrderProcessingService
                 }
                 else
                 {
+                    // Rejection advances the watermark but preserves the previous accepted payload
+                    // and load, including when the candidate moved to another store or date.
                     decisionEvent = DecisionEvent.Rejected(
                         normalized.MessageId,
                         normalized.OrderId,
@@ -238,6 +260,9 @@ public sealed class OrderProcessingService
                         normalized.Version);
                 }
 
+                // Decision, processed-message result, load/order state, and outbox intent
+                // commit together so retries cannot leave a partial decision.
+                // Persist publication intent in the same commit; publish only after commit.
                 InsertDecision(connection, decisionEvent);
                 InsertProcessedMessage(connection, normalized.MessageId, decisionEvent);
                 InsertOutbox(connection, decisionEvent);
@@ -256,6 +281,7 @@ public sealed class OrderProcessingService
             throw new InvalidOperationException("Processing did not create a decision.");
         }
 
+        // Publishing follows commit because the external sink cannot join the SQLite transaction.
         await _publisher.PublishAsync(decisionEvent, cancellationToken);
         using var mark = connection.CreateCommand();
         mark.CommandText =

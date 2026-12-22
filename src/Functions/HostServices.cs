@@ -10,8 +10,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+/// <summary>Registers processing services and initializes persistence at host startup.</summary>
 public static class HostServices
 {
+    /// <summary>
+    /// Configures dependency injection from repository defaults and host settings.
+    /// </summary>
     public static void Configure(
         IServiceCollection services,
         IConfiguration configuration,
@@ -85,6 +89,7 @@ public static class HostServices
     private sealed class ProcessingLogger(ILogger<OrderProcessingService> logger)
         : IOrderProcessingLogger
     {
+        /// <summary>Writes processing diagnostics through the host logger.</summary>
         public void Log(string message)
         {
             logger.LogInformation("{ProcessingMessage}", message);
@@ -95,12 +100,16 @@ public static class HostServices
         SqliteDatabase database,
         OutboxDispatcher outboxDispatcher) : IHostedService
     {
+        /// <summary>
+        /// Initializes the database and retries pending event publication on startup.
+        /// </summary>
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             database.Initialize();
             await outboxDispatcher.DrainAsync(cancellationToken);
         }
 
+        /// <summary>Completes host shutdown without additional background work.</summary>
         public Task StopAsync(CancellationToken cancellationToken)
         {
             return Task.CompletedTask;

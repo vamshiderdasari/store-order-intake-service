@@ -4,6 +4,7 @@ using Infrastructure.Database;
 
 namespace Infrastructure.Outbox;
 
+/// <summary>Delivers pending outbox events and records acknowledgement or retry failure.</summary>
 public sealed class OutboxDispatcher
 {
     private readonly SqliteDatabase _database;
@@ -20,11 +21,15 @@ public sealed class OutboxDispatcher
         _repository = repository ?? new OutboxRepository();
     }
 
+    /// <summary>
+    /// Publishes pending events and marks acknowledged rows delivered.
+    /// </summary>
     public async Task DrainAsync(CancellationToken cancellationToken = default)
     {
         using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
+        // Outbox rows remain the retry source until the publisher acknowledges delivery.
         foreach (var row in _repository.GetPending(connection))
         {
             cancellationToken.ThrowIfCancellationRequested();
