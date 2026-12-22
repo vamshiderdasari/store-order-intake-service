@@ -1,12 +1,11 @@
 <!--
 Sync Impact Report
-Version change: 1.0.0 -> 1.0.1 (clarifications to rejection, update, and message handling)
-Modified principles: III. Complete Rejection Reasons; V. At-Least-Once Messages;
-  VI. Atomic Decisions and Events
+Version change: 1.0.1 -> 1.0.2 (clarified shut-off rejection reasons)
+Modified principles: III. Complete Rejection Reasons
 Added sections: none
 Removed sections: none
-Amendment note: clarified shut-off rejection reasons, duplicate/stale detection, failed
-  update behavior, and confirmed the ratification date.
+Amendment note: clarified that shut-off rejections include STORE_SHUT_OFF without the
+two capacity codes, while applicable carrier and cutoff failures remain listed.
 -->
 
 # Store Order Intake Service Constitution
@@ -29,10 +28,10 @@ item capacity MUST be tracked per store and ship date, shared across carriers.
 Each rejection MUST report every failing reason, using only `NO_ORDER_CAPACITY`,
 `NO_ITEM_CAPACITY`, `CARRIER_UNAVAILABLE`, `PAST_CUTOFF`, `STORE_SHUT_OFF`, or
 `INVALID_MESSAGE` for malformed input. A shut-off rejection MUST report
-`STORE_SHUT_OFF` and MUST NOT report `NO_ORDER_CAPACITY` or `NO_ITEM_CAPACITY`, because
-zero capacity is already implied. Any other independent failures, including
-`CARRIER_UNAVAILABLE` or `PAST_CUTOFF`, MUST still be listed. Orders MUST be accepted
-or rejected as a whole; partial acceptance is not permitted.
+`STORE_SHUT_OFF` without the two capacity codes, because zero capacity is already
+implied. Any other independent failures, including `CARRIER_UNAVAILABLE` or
+`PAST_CUTOFF`, MUST still be listed. Orders MUST be accepted or rejected as a whole;
+partial acceptance is not permitted.
 
 ### IV. Store-Local Time
 Time-zone calculations MUST use real time-zone data configured for each store, never
@@ -115,4 +114,4 @@ guidance, and PATCH for clarifications and non-semantic refinements. Compliance 
 be reviewed during implementation and before delivery, with test results checked
 against the applicable requirements.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.0.2 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21

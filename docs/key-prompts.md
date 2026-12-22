@@ -13,7 +13,7 @@ Principles:
 
 Small and correct beats big and unfinished. Build only what the requirements ask. No UI, no cancellation, no extra features.
 Correctness of business rules comes first. Capacity resolves in this order: shut-off (capacity zero, beats everything), then date override, then the latest base schedule on or before the date. Capacity is per store and ship date, shared across carriers.
-Every rejection lists all failing reasons using only these codes: NO_ORDER_CAPACITY, NO_ITEM_CAPACITY, CARRIER_UNAVAILABLE, PAST_CUTOFF, STORE_SHUT_OFF, plus INVALID_MESSAGE for malformed input. A shut-off rejection returns STORE_SHUT_OFF only, without the capacity codes.
+Every rejection lists all failing reasons using only these codes: NO_ORDER_CAPACITY, NO_ITEM_CAPACITY, CARRIER_UNAVAILABLE, PAST_CUTOFF, STORE_SHUT_OFF, plus INVALID_MESSAGE for malformed input. A shut-off rejection includes STORE_SHUT_OFF without the two capacity codes; applicable carrier and cutoff failures are still listed.
 Time zones are handled with real time zone data for each store, never fixed offsets, so daylight saving is correct. Cutoff is pickup start minus fulfillment buffer in the store's local time on the ship date, and sentAt is used as "now".
 Messages are at least once: duplicates are ignored by returning the original decision, stale versions are ignored, and an update for an unseen order is treated as a create at that version. Orders are accepted whole or rejected whole.
 Concurrency safety: checking capacity, reserving the slot, updating the committed load (orders and items) for that store and ship date, and saving the order with its decision must happen as one atomic step. Either everything is saved or nothing is, so two orders can never take the last slot and the committed totals always match the accepted orders. When an update changes an accepted order, the committed load is adjusted by the difference in the same atomic step. Publishing the decision event is saved in that same step (outbox style) so a decision is never saved without its event, or the reverse.
@@ -225,7 +225,7 @@ The prompts above are the planned ones. During review I also ran many shorter pr
 **Fixes after reviewing user story 1.** All tests were green, but reading the code against the rules found three bugs:
 ```
 Fix three issues found in review, then stop and report with dotnet test results. Do not start User Story 2.
-1. OrderDecisionEngine: when the store is shut off, return immediately with only STORE_SHUT_OFF (do not also evaluate carrier or cutoff). Add a test where a shut-off date is also past cutoff and on a carrier blackout date and only STORE_SHUT_OFF is returned.
+1. OrderDecisionEngine: when the store is shut off, add STORE_SHUT_OFF and suppress NO_ORDER_CAPACITY and NO_ITEM_CAPACITY, but still evaluate carrier and cutoff failures. Add tests for shut-off combined with past cutoff, carrier blackout, and both together; none should include capacity codes.
 2. OrderMessageValidator: treat a missing or default shipDate and a missing or default sentAt as INVALID_MESSAGE with a detail message. Add tests.
 3. OrderMessageParser/OrderProcessingService: if messageId and orderId are readable but another field cannot be parsed (bad date, non-numeric qty, wrong type), do not dead-letter it. Produce a correlatable rejection: INVALID_MESSAGE decision saved by messageId, outbox row, and OrderRejected event with validation details. Dead-letter only inputs with no usable messageId and orderId. Add a test.
 ```
