@@ -2,8 +2,10 @@ using Core.Configuration;
 
 namespace Core.Time;
 
+/// <summary>Calculates store-local cutoff and staging instants for carrier schedules.</summary>
 public sealed class CutoffCalculator
 {
+    /// <summary>Converts pickup start minus fulfillment buffer into a UTC cutoff instant.</summary>
     public DateTimeOffset CalculateCutoff(
         StoreConfiguration store,
         CarrierConfiguration carrier,
@@ -24,6 +26,7 @@ public sealed class CutoffCalculator
         return storeTime.ConvertWallTimeToUtc(shipDate, cutoffWallTime);
     }
 
+    /// <summary>Converts pickup start minus staging buffer into a UTC deadline.</summary>
     public DateTimeOffset CalculateStagingDeadline(
         StoreConfiguration store,
         CarrierConfiguration carrier,
@@ -35,6 +38,7 @@ public sealed class CutoffCalculator
         return storeTime.ConvertWallTimeToUtc(shipDate, stagingWallTime);
     }
 
+    /// <summary>Checks lateness using the message's sent time, not the current clock.</summary>
     public bool IsPastCutoff(
         DateTimeOffset sentAt,
         DateTimeOffset cutoff,
@@ -47,7 +51,8 @@ public sealed class CutoffCalculator
                 "Grace minutes cannot be negative.");
         }
 
-        // Cutoff comparisons use whole seconds even if sentAt contains milliseconds or ticks.
+        // The contract compares whole seconds; sentAt supplies the message-time "now".
+        // Configured IANA-zone conversion keeps schedule times correct across DST changes.
         var sentWholeSecond = new DateTimeOffset(
             sentAt.UtcDateTime.Year,
             sentAt.UtcDateTime.Month,

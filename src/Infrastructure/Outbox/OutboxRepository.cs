@@ -3,13 +3,16 @@ using Core.Events;
 
 namespace Infrastructure.Outbox;
 
+/// <summary>Persists and retrieves pending decision events for reliable publication.</summary>
 public sealed class OutboxRepository
 {
+    /// <summary>Stores a pending event in the same transaction as its decision.</summary>
     public void InsertPending(
         SqliteConnection connection,
         SqliteTransaction transaction,
         DecisionEvent decisionEvent)
     {
+        // The decision transaction stores intent before any external publication can fail.
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
@@ -29,6 +32,7 @@ public sealed class OutboxRepository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Returns pending events in deterministic order for dispatch.</summary>
     public IReadOnlyList<OutboxRow> GetPending(SqliteConnection connection)
     {
         var rows = new List<OutboxRow>();
@@ -58,6 +62,7 @@ public sealed class OutboxRepository
         return rows;
     }
 
+    /// <summary>Marks an event delivered after the publisher acknowledges it.</summary>
     public void MarkDelivered(
         SqliteConnection connection,
         string eventId)
@@ -73,6 +78,7 @@ public sealed class OutboxRepository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Records a failed delivery attempt while leaving the event pending.</summary>
     public void RecordFailure(
         SqliteConnection connection,
         string eventId,

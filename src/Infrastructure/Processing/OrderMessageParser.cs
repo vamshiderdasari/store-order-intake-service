@@ -4,6 +4,9 @@ using Core.Validation;
 
 namespace Infrastructure.Processing;
 
+/// <summary>
+/// Parses single OMS messages or ordered batches and identifies uncorrelatable input.
+/// </summary>
 public sealed class OrderMessageParser
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -11,6 +14,9 @@ public sealed class OrderMessageParser
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// Parses JSON while preserving correlated validation failures for decision processing.
+    /// </summary>
     public OrderMessageParseResult Parse(string input, bool allowBatch = true)
     {
         if (string.IsNullOrWhiteSpace(input))
@@ -52,6 +58,7 @@ public sealed class OrderMessageParser
                 if (string.IsNullOrWhiteSpace(messageId) ||
                     string.IsNullOrWhiteSpace(orderId))
                 {
+                    // Without both identifiers the service cannot save a correlatable decision.
                     deadLetters.Add(new DeadLetterEntry(
                         raw,
                         "messageId and orderId are required"));
@@ -61,6 +68,8 @@ public sealed class OrderMessageParser
                 var parseDetails = new List<string>();
                 try
                 {
+                    // Correlated field errors proceed to INVALID_MESSAGE validation; missing
+                    // identifiers are dead-lettered because no decision can be keyed to them.
                     var message = JsonSerializer.Deserialize<OrderMessage>(
                         raw,
                         Options);

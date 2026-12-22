@@ -2,10 +2,14 @@ using Microsoft.Data.Sqlite;
 
 namespace Infrastructure.Database;
 
+/// <summary>Creates SQLite connections and initializes the local order-processing schema.</summary>
 public sealed class SqliteDatabase
 {
     private readonly int _busyTimeoutMilliseconds;
 
+    /// <summary>
+    /// Creates a database helper for the given file path and bounded busy timeout.
+    /// </summary>
     public SqliteDatabase(string databasePath, int busyTimeoutMilliseconds = 5000)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
@@ -24,8 +28,12 @@ public sealed class SqliteDatabase
         _busyTimeoutMilliseconds = busyTimeoutMilliseconds;
     }
 
+    /// <summary>Gets the normalized absolute path to the SQLite database file.</summary>
     public string DatabasePath { get; }
 
+    /// <summary>
+    /// Creates a helper using the repository's ignored local database path.
+    /// </summary>
     public static SqliteDatabase CreateDefault()
     {
         var path = Path.Combine(
@@ -35,6 +43,7 @@ public sealed class SqliteDatabase
         return new SqliteDatabase(path);
     }
 
+    /// <summary>Creates the database directory and applies the schema idempotently.</summary>
     public void Initialize()
     {
         var directory = Path.GetDirectoryName(DatabasePath);
@@ -56,6 +65,7 @@ public sealed class SqliteDatabase
         schemaCommand.ExecuteNonQuery();
     }
 
+    /// <summary>Creates a non-pooled connection with the configured busy timeout.</summary>
     public SqliteConnection CreateConnection()
     {
         var builder = new SqliteConnectionStringBuilder

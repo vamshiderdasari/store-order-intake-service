@@ -4,11 +4,13 @@ using Core.Events;
 
 namespace Infrastructure.Events;
 
+/// <summary>Appends serialized decisions once per event ID to a JSON-lines file.</summary>
 public sealed class JsonLinesEventPublisher : IEventPublisher
 {
     private readonly object _sync = new();
     private readonly string _filePath;
 
+    /// <summary>Creates a publisher for the specified JSON-lines output file.</summary>
     public JsonLinesEventPublisher(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -19,6 +21,7 @@ public sealed class JsonLinesEventPublisher : IEventPublisher
         _filePath = Path.GetFullPath(filePath);
     }
 
+    /// <summary>Appends a decision unless its stable event ID is already present.</summary>
     public Task PublishAsync(
         DecisionEvent decisionEvent,
         CancellationToken cancellationToken = default)
@@ -39,6 +42,7 @@ public sealed class JsonLinesEventPublisher : IEventPublisher
                 return Task.CompletedTask;
             }
 
+            // The committed outbox can retry after a crash, so the file sink deduplicates by ID.
             using var stream = new FileStream(
                 _filePath,
                 FileMode.Append,

@@ -3,8 +3,10 @@ using System.Text.Json;
 
 namespace Core.Configuration;
 
+/// <summary>Loads and validates the store and carrier configuration file.</summary>
 public static class CapacityConfigurationLoader
 {
+    /// <summary>Reads configuration and rejects malformed data or invalid references.</summary>
     public static CapacityConfiguration Load(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

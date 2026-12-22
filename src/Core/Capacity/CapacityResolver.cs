@@ -2,8 +2,13 @@ using Core.Configuration;
 
 namespace Core.Capacity;
 
+/// <summary>Resolves a store's applicable capacity rule for a ship date.</summary>
 public static class CapacityResolver
 {
+    /// <summary>
+    /// Applies shut-off, exact-date override, then the latest eligible base schedule.
+    /// Returns null when the store is not configured.
+    /// </summary>
     public static CapacityResolution? Resolve(
         CapacityConfiguration configuration,
         string storeId,
@@ -20,6 +25,8 @@ public static class CapacityResolver
             return null;
         }
 
+        // Shut-offs override every other capacity source; exact-date overrides take
+        // precedence over the latest base schedule effective on or before the date.
         if (store.ShutOffs.Any(shutOff => shutOff.Date == shipDate))
         {
             return new CapacityResolution(storeId, shipDate, 0, 0, "shut-off");
